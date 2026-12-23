@@ -192,6 +192,11 @@ popupTitle.TextSize = 13
 popupTitle.TextColor3 = Color3.new(1, 1, 1)
 popupTitle.TextStrokeTransparency = 0
 
+local function round(item, radius)
+    item.BorderSizePixel = 0
+    local corner = Instance.new("UICorner", item)
+    corner.CornerRadius = UDim.new(0, radius)
+end
 -- ZERO / graphite. The navigation rail and pages share the original tab API.
 local menuFrame = make("Frame", menu, "bg", 0, 0, 700, 536)
 menuFrame.Position = UDim2.new(0.5, -350, 0.5, -268)
@@ -256,6 +261,7 @@ do
     tabviewer.BackgroundTransparency = 1
     tabholder.BackgroundTransparency = 1
     pageTemplate.BackgroundTransparency = 1
+    round(buttonTemplate, 9)
     local layout = Instance.new("UIListLayout", tabviewer)
     layout.SortOrder = Enum.SortOrder.LayoutOrder
     layout.Padding = UDim.new(0, 4)
@@ -264,7 +270,7 @@ do
     buttonTemplate.BackgroundColor3 = Color3.fromRGB(40, 40, 54)
     caption(buttonTemplate, "Index", "", 12, 0, 24, 40, 12).Font = Enum.Font.Code
     caption(buttonTemplate, "Caption", "", 39, 0, 90, 40, 15)
-    make("Frame", buttonTemplate, "element", 0, 0, 3, 40).Visible = false
+    make("Frame", buttonTemplate, "element", 0, 10, 3, 20).Visible = false
     for i, side in ipairs({"left","right"}) do
         local column = make("Frame", pageTemplate, side, (i-1)*264, 0, 246, 408)
         column.BackgroundTransparency = 1
@@ -395,12 +401,25 @@ do
     wash.Active = false
     wash.ZIndex = 510
     local edge = Instance.new("UIStroke", wash)
-    edge.LineJoinMode = Enum.LineJoinMode.Miter
+    edge.LineJoinMode = Enum.LineJoinMode.Round
     local aura = make("Frame", wash, "SoftEdge", 0, 0, 1, 1)
     aura.Size = UDim2.fromScale(1, 1)
     aura.BackgroundTransparency = 1
     local soft = Instance.new("UIStroke", aura)
-    soft.LineJoinMode = Enum.LineJoinMode.Miter
+    soft.LineJoinMode = Enum.LineJoinMode.Round
+    -- These layers are siblings of the scaled window, so match its scale explicitly.
+    local windowScale = menuFrame:FindFirstChildOfClass("UIScale")
+    local innerCorner = Instance.new("UICorner", wash)
+    local glowCorner = Instance.new("UICorner", aura)
+    local function fitHover(control)
+        local corner = control:FindFirstChildOfClass("UICorner")
+            or control.Parent:FindFirstChildOfClass("UICorner")
+        local radius = corner and corner.CornerRadius or UDim.new(0,8)
+        local scale = windowScale and windowScale.Scale or 1
+        local scaled = UDim.new(radius.Scale, math.round(radius.Offset * scale))
+        innerCorner.CornerRadius = scaled
+        glowCorner.CornerRadius = scaled
+    end
     soft.Thickness = 3
     local target, age, strength = nil, 0, 0
     local function watch(control)
@@ -434,6 +453,7 @@ do
         animateMark(dt)
         if target and not visible(target) then target = nil end
         if target then
+            fitHover(target)
             local pos = target.AbsolutePosition - menuFrame.AbsolutePosition
             local size = target.AbsoluteSize
             wash.Position = menuFrame.Position + UDim2.fromOffset(pos.X, pos.Y)
@@ -1168,20 +1188,9 @@ local stickyUntil = 0
 local function rebuildCandidates(rows)
     candidates = {}
     allowed = {}
-    local restricted = false
-    
-    -- If any player is explicitly tagged "Target", ignore untagged players
+    -- Keep unmarked players available as fallbacks.
     for p in pairs(rows) do
-        if p ~= localPlayer and listRoles[p.UserId] == "Target" then
-            restricted = true
-            break
-        end
-    end
-
-    for p in pairs(rows) do
-        local role = listRoles[p.UserId]
-        -- Exclude self, Friendlies, and (if restricted) non-Targets
-        if p ~= localPlayer and role ~= "Friendly" and (not restricted or role == "Target") then
+        if p ~= localPlayer and listRoles[p.UserId] ~= "Friendly" then
             candidates[#candidates + 1] = p
             allowed[p] = true
         end
@@ -1295,7 +1304,7 @@ local function GetClosestTarget(camera, cursor, previous, now)
                 return nil, false
             end
             local offset = otherRoot.Position - myRoot.Position
-            score = offset.MagnitudeSquared
+            score = offset:Dot(offset)
         end
 
         if score < bestScore then
@@ -1309,26 +1318,24 @@ local function GetClosestTarget(camera, cursor, previous, now)
         return nil, false
     end
 
-    -- PRIORITY 1: Sticky Target
-    local model = previous and previous.Parent
-    if model and model ~= char then
-        local owner = players:GetPlayerFromCharacter(model)
-        if owner and eligible(owner) and owner.Character == model then
-            local locked, inside = checkCharacter(model)
-            if locked then
-                return locked, inside
+    -- Sticky aim applies within each priority group. A marked player
+    -- in range always takes precedence over an unmarked lock.
+    local gracePart
+    for pass = 1, 2 do
+        for _, player in ipairs(candidates) do
+            local marked = listRoles[player.UserId] == "Target"
+            if marked == (pass == 1) and eligible(player) then
+                local locked, inside = checkCharacter(player.Character)
+                if locked then
+                    if inside or not marked then return locked, inside end
+                    gracePart = locked
+                end
             end
         end
+        if targetPart then return targetPart, true end
     end
+    return gracePart, false
 
-    -- PRIORITY 2: Scan Candidates
-    for _, player in ipairs(candidates) do
-        if eligible(player) then
-            checkCharacter(player.Character)
-        end
-    end
-
-    return targetPart, targetPart ~= nil
 end
 
 -- ────────────────────────────────────────────────────────────────────────
@@ -2605,7 +2612,7 @@ local function popupButton(parent, title, x, y, width, selected, callback)
     item.TextStrokeTransparency = 0
     local edge = Instance.new("UIStroke", item)
     edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-    edge.LineJoinMode = Enum.LineJoinMode.Miter
+    edge.LineJoinMode = Enum.LineJoinMode.Round
     edge.Color = Color3.fromRGB(60, 60, 60)
     item.MouseEnter:Connect(function() edge.Color = library.libColor end)
     item.MouseLeave:Connect(function() edge.Color = Color3.fromRGB(60, 60, 60) end)
@@ -3076,9 +3083,12 @@ function library:addTab(name)
         title.Position = UDim2.fromOffset(13, 0)
         title.Size = UDim2.new(1, -20, 1, 0)
         title.Font = Enum.Font.BuilderSansBold
-        title.Text = string.upper(groupname or "")
+        title.Text = groupname or ""
+        round(groupbox, 12)
+        backframe.BackgroundTransparency = 1
+        round(element, 2)
         title.TextColor3 = Color3.fromRGB(238, 238, 246)
-        title.TextSize = 13
+        title.TextSize = 16
         title.TextXAlignment = Enum.TextXAlignment.Left
 
         local group = {}
@@ -3157,6 +3167,19 @@ function library:addTab(name)
             button.TextColor3 = Color3.fromRGB(0, 0, 0)
             button.TextSize = 14
 
+            tobble.Position = UDim2.fromOffset(4,5)
+            tobble.Size = UDim2.fromOffset(26,14)
+            tobble.BackgroundTransparency = 1
+            mid.BackgroundTransparency = 1
+            mid.Size = UDim2.fromScale(1,1)
+            front.Size = UDim2.fromScale(1,1)
+            round(tobble,7)
+            round(mid,7)
+            round(front,7)
+            local thumb = make("Frame", front, "Thumb", 2,2,10,10)
+            round(thumb,5)
+            text.Position = UDim2.fromOffset(37,0)
+            text.Size = UDim2.new(1,-89,1,0)
             if args.disabled then
                 button.Visible = false
                 text.TextColor3 = library.disabledcolor
@@ -3182,6 +3205,8 @@ function library:addTab(name)
 
             function entry.draw()
                 local selected = entry.armed or entry.mode == "Always"
+                thumb.Position = UDim2.fromOffset(selected and 14 or 2, 2)
+                thumb.BackgroundColor3 = selected and Color3.new(1,1,1) or Color3.fromRGB(167,171,190)
                 front.Name = selected and "accent" or "back"
                 front.BackgroundColor3 = selected and library.libColor or Color3.fromRGB(40, 42, 54)
                 text.TextColor3 = selected and Color3.fromRGB(244, 244, 244)
@@ -3567,6 +3592,11 @@ function library:addTab(name)
             gradient.Name = "gradient"
             gradient.Parent = main
 
+            round(bg,8)
+            round(main,8)
+            round(button,8)
+            bg.Position = UDim2.fromOffset(5,2)
+            bg.Size = UDim2.new(1,-10,0,24)
             button.MouseButton1Click:Connect(function()
                 if not library.colorpicking then
                     args.callback()
@@ -3664,6 +3694,14 @@ function library:addTab(name)
             button.TextColor3 = Color3.fromRGB(0, 0, 0)
             button.TextSize = 14
 
+            round(bg,4)
+            round(main,4)
+            round(fill,4)
+            local knob = make("Frame",fill,"Thumb",0,0,11,11)
+            knob.AnchorPoint = Vector2.new(0.5,0.5)
+            knob.Position = UDim2.fromScale(1,0.5)
+            knob.BackgroundColor3 = Color3.fromRGB(239,240,251)
+            round(knob,6)
             valuetext.Parent = slider
             valuetext.Size = UDim2.fromOffset(72, 15)
             valuetext.TextXAlignment = Enum.TextXAlignment.Right
@@ -4895,5 +4933,21 @@ if script and script.Destroying then
         menu:Destroy()
     end)
 end
-
+ 
 actions.startConfigs()
+
+-- Optional controls for callers that keep the returned menu handle.
+local function setVisible(visible)
+    if not closed then menu.Enabled = visible end
+end
+
+return {
+    Show = function() setVisible(true) end,
+    Hide = function() setVisible(false) end,
+    Toggle = function() setVisible(not menu.Enabled) end,
+    Destroy = function()
+        if closed then return end
+        cleanup()
+        menu:Destroy()
+    end,
+}

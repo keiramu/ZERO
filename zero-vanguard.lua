@@ -193,18 +193,18 @@ popupTitle.TextColor3 = Color3.new(1, 1, 1)
 popupTitle.TextStrokeTransparency = 0
 
 -- ZERO / vanguard. The navigation rail and pages share the original tab API.
-local menuFrame = make("Frame", menu, "bg", 0, 0, 562, 594)
-menuFrame.Position = UDim2.new(0.5, -281, 0.5, -297)
+local menuFrame = make("Frame", menu, "bg", 0, 0, 784, 594)
+menuFrame.Position = UDim2.new(0.5, -392, 0.5, -297)
 menuFrame.BackgroundColor3 = Color3.fromRGB(10, 18, 30)
 menuFrame.BorderSizePixel = 1
 menuFrame.BorderColor3 = Color3.fromRGB(51, 80, 110)
 menuFrame.Active = true
 
 local heading = make("TextLabel", menuFrame, "pre", 64, 0, 318, 54)
-local status = make("TextLabel", menuFrame, "status", 26, 544, 510, 50)
-local tabviewer = make("Frame", menuFrame, "tabs", 10, 54, 542, 42)
+local status = make("TextLabel", menuFrame, "status", 26, 544, 732, 50)
+local tabviewer = make("Frame", menuFrame, "tabs", 26, 54, 732, 42)
 local tabholder = make("Frame", menuFrame, "pages", 26, 118, 510, 408)
-local buttonTemplate = make("TextButton", nil, "button", 0, 0, 106, 42)
+local buttonTemplate = make("TextButton", nil, "button", 0, 0, 144, 42)
 local pageTemplate = make("Frame", nil, "tab", 0, 0, 510, 408)
 do
     local muted = Color3.fromRGB(159, 190, 214)
@@ -226,12 +226,12 @@ do
         label.TextSize = size
         return label
     end
-    slab("Header", 0, 0, 562, 54, Color3.fromRGB(16, 30, 46))
-    slab("TabBack", 0, 54, 562, 42, Color3.fromRGB(8, 16, 28))
-    slab("Footer", 0, 544, 562, 50, Color3.fromRGB(16, 30, 46))
-    slab("FooterRule", 0, 544, 562, 1, rule)
+    slab("Header", 0, 0, 784, 54, Color3.fromRGB(16, 30, 46))
+    slab("TabBack", 0, 54, 784, 42, Color3.fromRGB(8, 16, 28))
+    slab("Footer", 0, 544, 784, 50, Color3.fromRGB(16, 30, 46))
+    slab("FooterRule", 0, 544, 784, 1, rule)
     for i = 0, 1 do
-        local mark = slab("accent", 398+i*8, 20, 4, 14, library.libColor)
+        local mark = slab("accent", 610+i*8, 20, 4, 14, library.libColor)
         mark.Rotation = 25
     end
     heading.RichText = true
@@ -245,7 +245,7 @@ do
     status.TextColor3 = muted
     status.TextSize = 13
     status.TextTruncate = Enum.TextTruncate.AtEnd
-    local edition = caption(menuFrame, "Edition", "VANGUARD", 416, 0, 123, 54, 16)
+    local edition = caption(menuFrame, "Edition", "VANGUARD", 635, 0, 123, 54, 16)
     edition.TextXAlignment = Enum.TextXAlignment.Right
     edition.TextColor3 = Color3.fromRGB(222, 239, 255)
     tabviewer.BackgroundTransparency = 1
@@ -258,9 +258,9 @@ do
     buttonTemplate.AutoButtonColor = false
     buttonTemplate.BackgroundTransparency = 1
     buttonTemplate.BackgroundColor3 = Color3.fromRGB(26, 73, 111)
-    caption(buttonTemplate, "Index", "", 0, 0, 0, 0, 12).Visible = false
-    caption(buttonTemplate, "Caption", "", 0, 0, 106, 40, 14).TextXAlignment = Enum.TextXAlignment.Center
-    make("Frame", buttonTemplate, "element", 0, 39, 106, 3).Visible = false
+    caption(buttonTemplate, "Index", "", 10, 0, 26, 40, 12).Font = Enum.Font.Code
+    caption(buttonTemplate, "Caption", "", 24, 0, 116, 40, 14).TextXAlignment = Enum.TextXAlignment.Center
+    make("Frame", buttonTemplate, "element", 0, 39, 144, 3).Visible = false
     for i, side in ipairs({"left","right"}) do
         local column = make("Frame", pageTemplate, side, (i-1)*264, 0, 246, 408)
         column.BackgroundTransparency = 1
@@ -277,9 +277,9 @@ do
     local function fit()
         local area = menu.AbsoluteSize
         if area.X < 1 or area.Y < 1 then return end
-        local factor = math.min(1, area.X / 586, area.Y / 618)
+        local factor = math.min(1, area.X / 808, area.Y / 618)
         scale.Scale = factor
-        menuFrame.Position = UDim2.new(0.5, -math.floor(281*factor), 0.5, -math.floor(297*factor))
+        menuFrame.Position = UDim2.new(0.5, -math.floor(392*factor), 0.5, -math.floor(297*factor))
     end
     connect(menu:GetPropertyChangedSignal("AbsoluteSize"), fit)
     fit()
@@ -562,6 +562,43 @@ local function buildControls()
     local other = keys:createGroup("right", "Status")
     other:addToggle({ text = "Show Keybinds", flag = "showKeys", callback = actions.showKeys })
 
+    -- Permanent key monitor. Reuse the existing binding editor.
+    local rack = make("Frame", menuFrame, "Monitor",558,118,200,408)
+    rack.BackgroundColor3 = Color3.fromRGB(14,26,41)
+    make("Frame",rack,"accent",0,0,200,2).BackgroundColor3 = library.libColor
+    local function readout(parent,text,x,y,w,h,size)
+        local label = make("TextLabel",parent,"Readout",x,y,w,h)
+        label.BackgroundTransparency = 1
+        label.TextXAlignment = Enum.TextXAlignment.Left
+        label.Font = Enum.Font.Code
+        label.TextSize = size
+        label.Text = text
+        return label
+    end
+    readout(rack,"KEY MONITOR",14,8,170,26,16)
+    readout(rack,"Select a row to edit",14,30,180,20,12).TextColor3 = Color3.fromRGB(153,180,202)
+    for n,id in ipairs({"Enabled","ShowESP","Speed_Enabled","Fly","Noclip"}) do
+        local entry = bindings[id]
+        local row = make("TextButton", rack, "Shortcut",10,58+(n-1)*68,180,60)
+        row.BackgroundColor3 = Color3.fromRGB(22,41,61)
+        readout(row,entry.title,10,5,158,23,15)
+        local key = readout(row,"",10,30,100,21,13)
+        local state = readout(row,"",110,30,59,21,13)
+        state.TextXAlignment = Enum.TextXAlignment.Right
+        local led = make("Frame",row,"LED",0,0,3,60)
+        local function refresh()
+            local active = flags[id] == true
+            state.Text = active and "ON" or "OFF"
+            state.TextColor3 = active and Color3.fromRGB(96,248,201) or Color3.fromRGB(152,173,193)
+            led.BackgroundColor3 = state.TextColor3
+            key.Text = entry.mode == "Always" and "Always" or keyName(entry.key)
+        end
+        local draw,apply = entry.draw,entry.apply
+        entry.draw = function() draw() refresh() end
+        entry.apply = function(value) apply(value) refresh() end
+        row.MouseButton1Click:Connect(function() actions.openPopup(id) end)
+        refresh()
+    end
     local page = library.tabs[5]
     countLabel = make("TextLabel", page.left, "Count", 0, 0, 246, 28)
     page.left:FindFirstChildOfClass("UIListLayout").Padding = UDim.new(0, 6)
@@ -1164,20 +1201,9 @@ local stickyUntil = 0
 local function rebuildCandidates(rows)
     candidates = {}
     allowed = {}
-    local restricted = false
-    
-    -- If any player is explicitly tagged "Target", ignore untagged players
+    -- Keep unmarked players available as fallbacks.
     for p in pairs(rows) do
-        if p ~= localPlayer and listRoles[p.UserId] == "Target" then
-            restricted = true
-            break
-        end
-    end
-
-    for p in pairs(rows) do
-        local role = listRoles[p.UserId]
-        -- Exclude self, Friendlies, and (if restricted) non-Targets
-        if p ~= localPlayer and role ~= "Friendly" and (not restricted or role == "Target") then
+        if p ~= localPlayer and listRoles[p.UserId] ~= "Friendly" then
             candidates[#candidates + 1] = p
             allowed[p] = true
         end
@@ -1291,7 +1317,7 @@ local function GetClosestTarget(camera, cursor, previous, now)
                 return nil, false
             end
             local offset = otherRoot.Position - myRoot.Position
-            score = offset.MagnitudeSquared
+            score = offset:Dot(offset)
         end
 
         if score < bestScore then
@@ -1305,26 +1331,24 @@ local function GetClosestTarget(camera, cursor, previous, now)
         return nil, false
     end
 
-    -- PRIORITY 1: Sticky Target
-    local model = previous and previous.Parent
-    if model and model ~= char then
-        local owner = players:GetPlayerFromCharacter(model)
-        if owner and eligible(owner) and owner.Character == model then
-            local locked, inside = checkCharacter(model)
-            if locked then
-                return locked, inside
+    -- Sticky aim applies within each priority group. A marked player
+    -- in range always takes precedence over an unmarked lock.
+    local gracePart
+    for pass = 1, 2 do
+        for _, player in ipairs(candidates) do
+            local marked = listRoles[player.UserId] == "Target"
+            if marked == (pass == 1) and eligible(player) then
+                local locked, inside = checkCharacter(player.Character)
+                if locked then
+                    if inside or not marked then return locked, inside end
+                    gracePart = locked
+                end
             end
         end
+        if targetPart then return targetPart, true end
     end
+    return gracePart, false
 
-    -- PRIORITY 2: Scan Candidates
-    for _, player in ipairs(candidates) do
-        if eligible(player) then
-            checkCharacter(player.Character)
-        end
-    end
-
-    return targetPart, targetPart ~= nil
 end
 
 -- ────────────────────────────────────────────────────────────────────────
@@ -3072,7 +3096,8 @@ function library:addTab(name)
         title.Position = UDim2.fromOffset(34, 0)
         title.Size = UDim2.new(1, -42, 1, 0)
         title.Font = Enum.Font.BuilderSansBold
-        title.Text = groupname or ""
+        title.Text = string.upper(groupname or "")
+        title.Font = Enum.Font.Code
         title.TextColor3 = Color3.fromRGB(238, 238, 246)
         title.TextSize = 15
         title.TextXAlignment = Enum.TextXAlignment.Left
@@ -3153,6 +3178,11 @@ function library:addTab(name)
             button.TextColor3 = Color3.fromRGB(0, 0, 0)
             button.TextSize = 14
 
+            tobble.Rotation = 45
+            tobble.Position = UDim2.fromOffset(8,7)
+            tobble.BorderSizePixel = 0
+            mid.BorderSizePixel = 0
+            front.BorderSizePixel = 0
             if args.disabled then
                 button.Visible = false
                 text.TextColor3 = library.disabledcolor
@@ -3660,6 +3690,12 @@ function library:addTab(name)
             button.TextColor3 = Color3.fromRGB(0, 0, 0)
             button.TextSize = 14
 
+            for tick = 1,19 do
+                local notch = make("Frame",main,"Tick",0,0,2,6)
+                notch.Position = UDim2.fromScale(tick/20,0)
+                notch.BackgroundColor3 = groupbox.BackgroundColor3
+                notch.ZIndex = 2
+            end
             valuetext.Parent = slider
             valuetext.Size = UDim2.fromOffset(72, 15)
             valuetext.TextXAlignment = Enum.TextXAlignment.Right
@@ -4891,5 +4927,21 @@ if script and script.Destroying then
         menu:Destroy()
     end)
 end
-
+ 
 actions.startConfigs()
+
+-- Optional controls for callers that keep the returned menu handle.
+local function setVisible(visible)
+    if not closed then menu.Enabled = visible end
+end
+
+return {
+    Show = function() setVisible(true) end,
+    Hide = function() setVisible(false) end,
+    Toggle = function() setVisible(not menu.Enabled) end,
+    Destroy = function()
+        if closed then return end
+        cleanup()
+        menu:Destroy()
+    end,
+}

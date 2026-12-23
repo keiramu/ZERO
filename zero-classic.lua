@@ -1178,20 +1178,9 @@ local stickyUntil = 0
 local function rebuildCandidates(rows)
     candidates = {}
     allowed = {}
-    local restricted = false
-    
-    -- If any player is explicitly tagged "Target", ignore untagged players
+    -- Keep unmarked players available as fallbacks.
     for p in pairs(rows) do
-        if p ~= localPlayer and listRoles[p.UserId] == "Target" then
-            restricted = true
-            break
-        end
-    end
-
-    for p in pairs(rows) do
-        local role = listRoles[p.UserId]
-        -- Exclude self, Friendlies, and (if restricted) non-Targets
-        if p ~= localPlayer and role ~= "Friendly" and (not restricted or role == "Target") then
+        if p ~= localPlayer and listRoles[p.UserId] ~= "Friendly" then
             candidates[#candidates + 1] = p
             allowed[p] = true
         end
@@ -1305,7 +1294,7 @@ local function GetClosestTarget(camera, cursor, previous, now)
                 return nil, false
             end
             local offset = otherRoot.Position - myRoot.Position
-            score = offset.MagnitudeSquared
+            score = offset:Dot(offset)
         end
 
         if score < bestScore then
@@ -1319,26 +1308,24 @@ local function GetClosestTarget(camera, cursor, previous, now)
         return nil, false
     end
 
-    -- PRIORITY 1: Sticky Target
-    local model = previous and previous.Parent
-    if model and model ~= char then
-        local owner = players:GetPlayerFromCharacter(model)
-        if owner and eligible(owner) and owner.Character == model then
-            local locked, inside = checkCharacter(model)
-            if locked then
-                return locked, inside
+    -- Sticky aim applies within each priority group. A marked player
+    -- in range always takes precedence over an unmarked lock.
+    local gracePart
+    for pass = 1, 2 do
+        for _, player in ipairs(candidates) do
+            local marked = listRoles[player.UserId] == "Target"
+            if marked == (pass == 1) and eligible(player) then
+                local locked, inside = checkCharacter(player.Character)
+                if locked then
+                    if inside or not marked then return locked, inside end
+                    gracePart = locked
+                end
             end
         end
+        if targetPart then return targetPart, true end
     end
+    return gracePart, false
 
-    -- PRIORITY 2: Scan Candidates
-    for _, player in ipairs(candidates) do
-        if eligible(player) then
-            checkCharacter(player.Character)
-        end
-    end
-
-    return targetPart, targetPart ~= nil
 end
 
 -- ────────────────────────────────────────────────────────────────────────
@@ -4898,5 +4885,21 @@ if script and script.Destroying then
         menu:Destroy()
     end)
 end
-
+ 
 actions.startConfigs()
+
+-- Optional controls for callers that keep the returned menu handle.
+local function setVisible(visible)
+    if not closed then menu.Enabled = visible end
+end
+
+return {
+    Show = function() setVisible(true) end,
+    Hide = function() setVisible(false) end,
+    Toggle = function() setVisible(not menu.Enabled) end,
+    Destroy = function()
+        if closed then return end
+        cleanup()
+        menu:Destroy()
+    end,
+}
